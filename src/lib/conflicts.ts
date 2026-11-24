@@ -127,9 +127,132 @@ export function defaultChoices(
   return Object.fromEntries(blocks.map((block) => [block.id, "ours"]));
 }
 
+/** One aligned row from comparing ours against theirs line by line. */
+export interface AlignedRow {
+  kind: "same" | "changed";
+  ours: string | null;
+  theirs: string | null;
+  /** 1-based line number within the ours side, when the row carries one. */
+  oursNo: number | null;
+  theirsNo: number | null;
+}
+
+export interface RowPick {
+  ours: boolean;
+  theirs: boolean;
+}
+
+export type PickAction = "ours" | "theirs";
+
+/**
+ * Pair lines from both sides using an LCS walk; runs without common lines
+ * are zipped into competing rows (ours line vs theirs line).
+ */
+export function alignOursTheirs(ours: string[], theirs: string[]): AlignedRow[] {
+  const m = ours.length;
+  const n = theirs.length;
+  const dp: number[][] = Array.from({ length: m + 1 }, () =>
+    new Array<number>(n + 1).fill(0),
+  );
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] =
+        ours[i] === theirs[j]
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const rows: AlignedRow[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < m || j < n) {
+    if (i < m && j < n && ours[i] === theirs[j]) {
+      rows.push({
+        kind: "same",
+        ours: ours[i],
+        theirs: theirs[j],
+        oursNo: i + 1,
+        theirsNo: j + 1,
+      });
+      i++;
+      j++;
+      continue;
+    }
+    const i0 = i;
+    const j0 = j;
+    while (i < m || j < n) {
+      if (i < m && j < n && ours[i] === theirs[j]) break;
+      if (i < m && j < n && dp[i + 1][j] >= dp[i][j + 1]) i++;
+      else if (i < m && j < n) j++;
+      else if (i < m) i++;
+      else j++;
+    }
+    const oursChunk = ours.slice(i0, i).map((text, k) => ({
+      text,
+      no: i0 + k + 1,
+    }));
+    const theirsChunk = theirs.slice(j0, j).map((text, k) => ({
+      text,
+      no: j0 + k + 1,
+    }));
+    for (let k = 0; k < Math.max(oursChunk.length, theirsChunk.length); k++) {
+      const o = oursChunk[k] ?? null;
+      const t = theirsChunk[k] ?? null;
+      rows.push({
+        kind: "changed",
+        ours: o?.text ?? null,
+        theirs: t?.text ?? null,
+        oursNo: o?.no ?? null,
+        theirsNo: t?.no ?? null,
+      });
+    }
+  }
+  return rows;
+}
+
+/** Row picks matching a whole-block side choice, as the starting state. */
+export function defaultPicks(
+  rows: AlignedRow[],
+  choice: ConflictChoice,
+): Record<number, RowPick> {
+  const picks: Record<number, RowPick> = {};
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    if (row.kind === "same") continue;
+    if (choice === "ours")
+      picks[index] = { ours: row.ours !== null, theirs: false };
+    else if (choice === "theirs")
+      picks[index] = { ours: false, theirs: row.theirs !== null };
+    else picks[index] = { ours: row.ours !== null, theirs: row.theirs !== null };
+  }
+  return picks;
+}
+
+/** Compose the merged lines of one block from its row picks. */
+export function composePickLines(
+  rows: AlignedRow[],
+  picks: Record<number, RowPick>,
+): string[] {
+  const out: string[] = [];
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    if (row.kind === "same") {
+      out.push(row.ours ?? "");
+      continue;
+    }
+    const pick = picks[index];
+    if (!pick) continue;
+    if (pick.ours && row.ours !== null) out.push(row.ours);
+    if (pick.theirs && row.theirs !== null) out.push(row.theirs);
+  }
+  return out;
+}
+
 export function buildResolved(
   segments: ConflictSegment[],
   choices: Record<number, ConflictChoice>,
+  customBlocks: Record<number, string> = {},
 ): string {
   const out: string[] = [];
   for (const segment of segments) {
@@ -138,6 +261,11 @@ export function buildResolved(
       continue;
     }
     const block = segment.block;
+    const custom = customBlocks[block.id];
+    if (custom !== undefined) {
+      if (custom.length > 0) out.push(...custom.split("\n"));
+      continue;
+    }
     const choice = choices[block.id] ?? "ours";
     if (choice === "ours") {
       out.push(...block.oursLines);

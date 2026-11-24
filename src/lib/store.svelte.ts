@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import type { ConflictChoice } from "./conflicts";
+import type { ConflictChoice, RowPick } from "./conflicts";
 import {
   git,
   type BranchGraph,
@@ -91,6 +91,12 @@ export interface ConflictDraft {
   manual: boolean;
   manualText?: string;
   showFullFile: boolean;
+  /** Per-block custom result text (line picks or a manual block edit). */
+  customs: Record<number, string>;
+  /** Aligned-row picks backing `customs`. */
+  picks: Record<number, Record<number, RowPick>>;
+  /** Blocks currently showing the line-pick view. */
+  pickViews: number[];
 }
 
 let sessionCounter = 0;

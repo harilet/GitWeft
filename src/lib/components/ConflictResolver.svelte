@@ -3,11 +3,17 @@
   import { SvelteSet } from "svelte/reactivity";
   import { app } from "../store.svelte";
   import {
+    alignOursTheirs,
     buildResolved,
+    composePickLines,
     defaultChoices,
+    defaultPicks,
     parseConflicts,
+    type AlignedRow,
     type ConflictBlock,
     type ConflictChoice,
+    type PickAction,
+    type RowPick,
   } from "../conflicts";
   import {
     hasConflictMarkers,
@@ -16,6 +22,7 @@
     suggestConflictResolution,
   } from "../ai";
   import ConflictLines from "./ConflictLines.svelte";
+  import ConflictPickRows from "./ConflictPickRows.svelte";
 
   interface SearchMatch {
     pane: string;
@@ -36,6 +43,11 @@
   let saving = $state(false);
   let initializedFor = $state<{ path: string; content: string } | null>(null);
 
+  let customs = $state<Record<number, string>>({});
+  let picks = $state<Record<number, Record<number, RowPick>>>({});
+  let pickViews = new SvelteSet<number>();
+  let editingResults = new SvelteSet<number>();
+
   let aiSuggesting = $state(false);
   let aiSuggestion = $state<string | null>(null);
   let aiError = $state<string | null>(null);
@@ -53,7 +65,14 @@
     aiSuggestion !== null && hasConflictMarkers(aiSuggestion),
   );
 
-  const resolved = $derived(buildResolved(parsed.segments, choices));
+  const resolved = $derived(buildResolved(parsed.segments, choices, customs));
+
+  const alignedRows = $derived.by(() => {
+    const rows = new Map<number, AlignedRow[]>();
+    for (const block of parsed.blocks)
+      rows.set(block.id, alignOursTheirs(block.oursLines, block.theirsLines));
+    return rows;
+  });
 
   const totalBlocks = $derived(parsed.blocks.length);
   const chosenCount = $derived(
@@ -67,6 +86,7 @@
   const dirty = $derived.by(() => {
     const file = conflict;
     if (!file || file.binary) return false;
+    if (Object.keys(customs).length > 0) return true;
     const defaults = defaultChoices(parsed.blocks);
     for (const id of Object.keys(defaults)) {
       if (choices[Number(id)] !== defaults[Number(id)]) return true;
@@ -140,6 +160,14 @@
       for (const id of draft.decided) decided.add(id);
       collapsedBlocks.clear();
       for (const id of draft.collapsed) collapsedBlocks.add(id);
+      customs = { ...draft.customs };
+      const restoredPicks: Record<number, Record<number, RowPick>> = {};
+      for (const [key, value] of Object.entries(draft.picks ?? {}))
+        restoredPicks[Number(key)] = { ...value };
+      picks = restoredPicks;
+      pickViews.clear();
+      for (const id of draft.pickViews ?? []) pickViews.add(id);
+      editingResults.clear();
       manual = draft.manual;
       manualText = draft.manualText ?? file.content;
       showFullFile = draft.showFullFile;
@@ -147,6 +175,10 @@
       choices = defaultChoices(parsed.blocks);
       decided.clear();
       collapsedBlocks.clear();
+      customs = {};
+      picks = {};
+      pickViews.clear();
+      editingResults.clear();
       const needsManual = !file.binary && parsed.blocks.length === 0;
       manual = needsManual;
       showFullFile = needsManual;
@@ -170,15 +202,75 @@
       manual,
       manualText: manual ? manualText : undefined,
       showFullFile,
+      customs: { ...customs },
+      picks: Object.fromEntries(
+        Object.entries(picks).map(([key, value]) => [key, { ...value }]),
+      ) as Record<number, Record<number, RowPick>>,
+      pickViews: [...pickViews],
     });
   });
 
   function setChoice(id: number, choice: ConflictChoice) {
     choices = { ...choices, [id]: choice };
+    delete customs[id];
+    delete picks[id];
+    editingResults.delete(id);
+    if (pickViews.has(id))
+      picks[id] = defaultPicks(alignedRows.get(id) ?? [], choice);
     if (choices[id] !== undefined) {
       decided.add(id);
       collapsedBlocks.add(id);
     }
+  }
+
+  function togglePickView(id: number) {
+    if (pickViews.has(id)) {
+      pickViews.delete(id);
+      return;
+    }
+    if (!picks[id])
+      picks[id] = defaultPicks(
+        alignedRows.get(id) ?? [],
+        choices[id] ?? "ours",
+      );
+    pickViews.add(id);
+  }
+
+  function applyPick(id: number, index: number, action: PickAction) {
+    const rows = alignedRows.get(id);
+    if (!rows) return;
+    const row = rows[index];
+    if (!row || row.kind === "same") return;
+    if (action === "ours" && row.ours === null) return;
+    if (action === "theirs" && row.theirs === null) return;
+    if (!picks[id]) picks[id] = defaultPicks(rows, choices[id] ?? "ours");
+    const blockPicks = picks[id];
+    const current = blockPicks[index] ?? { ours: false, theirs: false };
+    if (action === "ours") blockPicks[index] = { ...current, ours: !current.ours };
+    else blockPicks[index] = { ...current, theirs: !current.theirs };
+    customs[id] = composePickLines(rows, picks[id]).join("\n");
+    decided.add(id);
+  }
+
+  function toggleEditResult(block: ConflictBlock) {
+    if (editingResults.has(block.id)) {
+      editingResults.delete(block.id);
+      return;
+    }
+    if (customs[block.id] === undefined)
+      customs[block.id] = blockResult(block).join("\n");
+    editingResults.add(block.id);
+  }
+
+  function resetResult(id: number) {
+    delete customs[id];
+    delete picks[id];
+    editingResults.delete(id);
+    if (pickViews.has(id))
+      picks[id] = defaultPicks(
+        alignedRows.get(id) ?? [],
+        choices[id] ?? "ours",
+      );
   }
 
   function toggleBlock(id: number) {
@@ -187,6 +279,7 @@
   }
 
   function choiceLabel(block: ConflictBlock): string {
+    if (customs[block.id] !== undefined) return "Custom";
     const choice = choices[block.id] ?? "ours";
     if (choice === "both") return "Both";
     if (choice === "theirs") return "Theirs";
@@ -195,6 +288,8 @@
   }
 
   function blockResult(block: ConflictBlock): string[] {
+    const custom = customs[block.id];
+    if (custom !== undefined) return custom.length > 0 ? custom.split("\n") : [];
     const choice = choices[block.id] ?? "ours";
     if (choice === "theirs") return block.theirsLines;
     if (choice === "base") return block.baseLines ?? [];
@@ -627,33 +722,62 @@
                     <span class="badge blue">{choiceLabel(block)}</span>
                   {/if}
                 </button>
-                <div class="seg">
+                <div class="head-actions">
                   <button
-                    class:active={choices[block.id] === "ours"}
-                    onclick={() => setChoice(block.id, "ours")}>Ours</button
+                    class="btn ghost sm pick-toggle"
+                    class:active={pickViews.has(block.id)}
+                    title={
+                      pickViews.has(block.id)
+                        ? "Back to the side-by-side view"
+                        : "Choose ours/theirs line by line"
+                    }
+                    onclick={() => togglePickView(block.id)}
                   >
-                  {#if block.baseLines !== null}
+                    {pickViews.has(block.id) ? "Side by side" : "Pick lines"}
+                  </button>
+                  <div class="seg">
                     <button
-                      class:active={choices[block.id] === "base"}
-                      onclick={() => setChoice(block.id, "base")}>Base</button
+                      class:active={choices[block.id] === "ours"}
+                      onclick={() => setChoice(block.id, "ours")}>Ours</button
                     >
-                  {/if}
-                  <button
-                    class:active={choices[block.id] === "theirs"}
-                    onclick={() => setChoice(block.id, "theirs")}>Theirs</button
-                  >
-                  <button
-                    class:active={choices[block.id] === "both"}
-                    onclick={() => setChoice(block.id, "both")}>Both</button
-                  >
+                    {#if block.baseLines !== null}
+                      <button
+                        class:active={choices[block.id] === "base"}
+                        onclick={() => setChoice(block.id, "base")}>Base</button
+                      >
+                    {/if}
+                    <button
+                      class:active={choices[block.id] === "theirs"}
+                      onclick={() => setChoice(block.id, "theirs")}>Theirs</button
+                    >
+                    <button
+                      class:active={choices[block.id] === "both"}
+                      onclick={() => setChoice(block.id, "both")}>Both</button
+                    >
+                  </div>
                 </div>
               </div>
 
               {#if !isCollapsed}
-                <div
-                  class="compare"
-                  class:with-base={block.baseLines !== null}
-                >
+                {#if pickViews.has(block.id)}
+                  <div class="pick-wrap">
+                    <p class="pick-hint">
+                      Line by line: click a side to keep or drop its line —
+                      unchanged lines always stay. The Result below follows, and
+                      stays editable.
+                    </p>
+                    <ConflictPickRows
+                      rows={alignedRows.get(block.id) ?? []}
+                      picks={picks[block.id] ?? {}}
+                      onpick={(index, action) =>
+                        applyPick(block.id, index, action)}
+                    />
+                  </div>
+                {:else}
+                  <div
+                    class="compare"
+                    class:with-base={block.baseLines !== null}
+                  >
                   <div
                     class="side ours"
                     class:chosen={choices[block.id] === "ours" ||
@@ -714,22 +838,53 @@
                       {activeLine}
                     />
                   </div>
-                </div>
+                  </div>
+                {/if}
 
                 <div class="block-result">
                   <div class="block-result-head">
                     <span class="label">Result</span>
                     <span class="badge blue">{choiceLabel(block)}</span>
+                    <span class="spacer"></span>
+                    {#if customs[block.id] !== undefined}
+                      <button
+                        class="btn ghost sm"
+                        disabled={saving}
+                        title="Discard this block's custom result; fall back to the side choice"
+                        onclick={() => resetResult(block.id)}>Reset</button
+                      >
+                    {/if}
+                    <button
+                      class="btn ghost sm"
+                      disabled={saving}
+                      title={
+                        editingResults.has(block.id)
+                          ? "Stop editing this block's result"
+                          : "Edit this block's result text"
+                      }
+                      onclick={() => toggleEditResult(block)}
+                    >
+                      {editingResults.has(block.id) ? "Done" : "Edit"}
+                    </button>
                   </div>
-                  <ConflictLines
-                    lines={blockResult(block)}
-                    startNo={block.startLine}
-                    paneKey={"b" + block.id + "-result"}
-                    {query}
-                    {caseSensitive}
-                    {activePane}
-                    {activeLine}
-                  />
+                  {#if editingResults.has(block.id)}
+                    <textarea
+                      class="textarea block-editor"
+                      spellcheck="false"
+                      bind:value={customs[block.id]}
+                      disabled={saving}
+                    ></textarea>
+                  {:else}
+                    <ConflictLines
+                      lines={blockResult(block)}
+                      startNo={block.startLine}
+                      paneKey={"b" + block.id + "-result"}
+                      {query}
+                      {caseSensitive}
+                      {activePane}
+                      {activeLine}
+                    />
+                  {/if}
                 </div>
               {/if}
             </article>
@@ -1080,6 +1235,18 @@
   .block-toggle:hover .chevron {
     color: var(--text-color);
   }
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pick-toggle.active {
+    color: var(--text-color);
+    border-color: var(--border-strong);
+    background: var(--hover-color);
+  }
   .chevron {
     color: var(--muted-color);
     font-size: 10px;
@@ -1132,6 +1299,18 @@
     background: color-mix(in srgb, var(--yellow) 8%, transparent);
   }
 
+  .pick-wrap {
+    background: var(--background-color);
+  }
+  .pick-hint {
+    margin: 0;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 10px;
+    line-height: 1.6;
+    color: var(--muted-color);
+  }
+
   .block-result {
     border-top: 1px solid var(--border-color);
     background: rgba(116, 201, 145, 0.06);
@@ -1146,6 +1325,20 @@
   }
   .block-result-head .label {
     color: var(--green);
+  }
+  .block-editor {
+    display: block;
+    width: 100%;
+    min-height: 90px;
+    max-height: 280px;
+    overflow: auto;
+    resize: vertical;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
   }
 
   .ai-box {

@@ -69,6 +69,14 @@ Keep entries short; move shipped items from `docs/SCRATCH.md` into Shipped.
       re-expand), with a "N/M chosen" progress bar in the header bar, and
       the whole-file take/delete actions open from a single "Whole file" 
       dropdown instead of three always-visible buttons.
+- [x] Per-line conflict resolution: every block can switch from the
+      side-by-side view to a line-by-line "Pick lines" view — an LCS-based
+      alignment pits ours against theirs row by row (unchanged rows marked
+      "same"), clicking either side includes/drops that line, and the block
+      Result follows live. The per-block Result is also directly editable
+      (Edit toggle with a textarea, Reset falls back to the side choice),
+      so a block can be merged line by line without editing the whole file;
+      custom block results persist in the resolver draft and count as chosen.
 - [x] Merge confirms with a preview: `get_merge_preview` counts commits that
       would land from the branch into HEAD ahead of the merge, so merging
       never fires without a themed confirm.

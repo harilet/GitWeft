@@ -40,6 +40,13 @@ backlog is closed.
   strip; trigger a network failure (wrong host) and confirm the friendly
   toast, that the entered URL stays, and that the raw message lands in the
   error log.
+- Smoke-test the new line-pick resolver view: open a conflict block, switch
+  to "Pick lines", confirm same/changed row pairing, click sides to include/
+  drop lines and watch the per-block Result follow; Edit a block Result
+  directly (textarea), Reset it back to the side choice, save, and verify
+  the merged file matches; try diff3 (base) blocks — the pick view covers
+  ours vs theirs only — and close/reopen to confirm drafts restore the
+  custom block results.
 - Smoke-test the conflict resolver search: type a term present only in one
   side, navigate matches across blocks and the whole file, and check the
   manual editor jump and gutter alignment on a long file.
@@ -105,6 +112,16 @@ backlog is closed.
 
 ## Decisions
 
+- 2026-11-17 — Conflict line picks keep the pick state as the source of
+  truth: every row toggle recomposes the block's custom result text from
+  all picks, so a manual edit in the block Result textarea is replaced by
+  the next pick change (the hint in the pick view says so). Picking a
+  whole-side seg choice clears custom text and picks; Reset falls back to
+  the side choice. Custom block results live in `customs` (empty string =
+  zero lines, not one blank line) and count as chosen for the progress
+  bar. Why: mixing per-row picks and free-text edits in one result needs a
+  single authority, and per-block edits must still feed `buildResolved`
+  and the whole-file manual mode without duplicating merge logic.
 - 2026-11-17 — The diff panel is view-scoped: the `AppStore.view` setter
   and the session-side conflict jumps (merge/pull) clear `diff` and
   `selectedCommit` when the view changes. Why: a working-tree or commit
@@ -205,6 +222,41 @@ backlog is closed.
   requested doc flow while giving agents one current source.
 
 ## Session log
+
+### 2026-11-17 — Resolver line picks + per-block result editing
+
+The user asked for a line-by-line "competition" between ours and theirs in
+each conflict block, and for the block result to be manually editable
+instead of only the whole file.
+
+- `src/lib/conflicts.ts`: new `AlignedRow`/`RowPick`/`PickAction` types;
+  `alignOursTheirs` pairs the two sides with an LCS walk (runs without
+  common lines are zipped into competing ours-vs-theirs rows, unchanged
+  lines become "same" rows with both side numbers); `defaultPicks` seeds
+  row picks from the block's side choice; `composePickLines` builds the
+  merged lines from picks; `buildResolved` gained a `customBlocks` param
+  that overrides a block's lines with its custom text (empty string =
+  zero lines).
+- New `src/lib/components/ConflictPickRows.svelte`: scrollable row grid
+  (ours cell | state mark | theirs cell); unchanged rows render as plain
+  "same" rows, changed rows are buttons — clicking a side toggles that
+  line in/out (`aria-pressed`, dimmed + struck when dropped, disabled
+  "—" placeholders where a side has no line).
+- `ConflictResolver.svelte`: block header gains a "Pick lines" toggle
+  (active label "Side by side") that swaps the compare grid for the pick
+  view; each pick change sets the block's custom result text and marks it
+  decided (badge "Custom"). The per-block Result head gained Reset (only
+  when custom) and Edit/Done — editing binds a textarea to the custom
+  text so a block can be typed freely. Seg choices clear custom text;
+  `dirty` counts custom results; whole-file save/manual mode and the full
+  file preview flow through `buildResolved` with customs.
+- `store.svelte.ts`: `ConflictDraft` extended with `customs`, `picks` and
+  `pickViews`; drafts restore them on close/reopen (in-memory only).
+- Verified: tsx script covering alignment pairing, same rows, common-line
+  splits, empty sides, pick compose for ours/theirs/both defaults, drop
+  one/none, `buildResolved` custom overrides (including empty) and CRLF
+  passthrough — all OK; then `npm run check` 0 errors/0 warnings;
+  `npm run build` OK. No Rust changes, so `cargo` checks were not re-run.
 
 ### 2026-11-17 — Distill, density round: resolver whole-file menu, fetch fast path
 
