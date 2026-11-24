@@ -223,6 +223,20 @@ backlog is closed.
 
 ## Session log
 
+### 2026-11-24 — Drop squash; prefill resolved-merge message
+
+- Removed the single-parent squash-merge experiment: it dropped the source
+  branch's ancestry, so re-merging that branch replayed its changes and
+  recreated the same conflicts. The commit command, IPC wrappers and Changes
+  UI are back to normal merge commits.
+- Kept the useful part: once a merge has no remaining conflicts, Changes
+  prefills an empty commit message with "Conflicts resolved" once per merge,
+  leaves a user-written draft alone, and clears the default when the merge
+  ends without committing.
+- Verified: `npm run check` 0 errors/0 warnings; `npm run build` OK;
+  `cargo test --lib` 19 passed; `cargo clippy --all-targets` clean;
+  `cargo fmt --check` clean.
+
 ### 2026-11-17 — Resolver line picks + per-block result editing
 
 The user asked for a line-by-line "competition" between ours and theirs in

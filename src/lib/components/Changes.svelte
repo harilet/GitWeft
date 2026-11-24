@@ -4,11 +4,28 @@
 
   let selected = $state<string | null>(null);
   let committing = $state(false);
+  let mergeMessagePrefilled = $state(false);
+
+  const DEFAULT_MERGE_MESSAGE = "Conflicts resolved";
 
   const conflicts = $derived(app.conflicts);
   const hasConflicts = $derived(conflicts.length > 0);
   const staged = $derived(app.staged.filter((f) => !isConflict(f)));
   const unstaged = $derived(app.unstaged.filter((f) => !isConflict(f)));
+
+  $effect(() => {
+    if (!app.repo?.merging) {
+      if (mergeMessagePrefilled && app.commitMessage === DEFAULT_MERGE_MESSAGE)
+        app.commitMessage = "";
+      mergeMessagePrefilled = false;
+      return;
+    }
+    if (!hasConflicts && !mergeMessagePrefilled) {
+      mergeMessagePrefilled = true;
+      if (!app.commitMessage.trim())
+        app.commitMessage = DEFAULT_MERGE_MESSAGE;
+    }
+  });
 
   function isConflict(file: FileStatus) {
     return file.index === "U" || file.worktree === "U";
