@@ -1698,6 +1698,227 @@ pub fn set_user_config(
     Ok(())
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
+fn in_path(program: &str) -> bool {
+    if program.contains('/') {
+        return Path::new(program).is_file();
+    }
+    std::env::var_os("PATH")
+        .map(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+        .unwrap_or(false)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn split_command(value: &str) -> Vec<String> {
+    value
+        .split_whitespace()
+        .map(|part| part.trim_matches('"').to_string())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn desktop_exec(id: &str) -> Option<Vec<String>> {
+    let mut dirs = Vec::new();
+    if let Some(data_home) = std::env::var_os("XDG_DATA_HOME") {
+        dirs.push(PathBuf::from(data_home).join("applications"));
+    } else if let Some(home) = std::env::var_os("HOME") {
+        dirs.push(PathBuf::from(home).join(".local/share/applications"));
+    }
+    if let Ok(data_dirs) = std::env::var("XDG_DATA_DIRS") {
+        for dir in data_dirs.split(':').filter(|d| !d.is_empty()) {
+            dirs.push(PathBuf::from(dir).join("applications"));
+        }
+    } else {
+        dirs.push(PathBuf::from("/usr/local/share/applications"));
+        dirs.push(PathBuf::from("/usr/share/applications"));
+    }
+
+    for dir in dirs {
+        let Ok(text) = std::fs::read_to_string(dir.join(id)) else {
+            continue;
+        };
+        for line in text.lines() {
+            let Some(exec) = line.strip_prefix("Exec=") else {
+                continue;
+            };
+            let parts: Vec<String> = split_command(exec)
+                .into_iter()
+                .filter(|part| !part.starts_with('%'))
+                .collect();
+            if let Some((program, args)) = parts.split_first() {
+                return Some(
+                    std::iter::once(program.clone())
+                        .chain(args.iter().cloned())
+                        .collect(),
+                );
+            }
+        }
+    }
+    None
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn xfce_terminal(home: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(home.join(".config/xfce4/helpers.rc")).ok()?;
+    let value = text
+        .lines()
+        .find_map(|line| line.strip_prefix("TerminalEmulator="))?
+        .trim();
+    if value.is_empty() {
+        return None;
+    }
+    if value.ends_with(".desktop")
+        && let Some(parts) = desktop_exec(value)
+    {
+        return Some(parts);
+    }
+    let parts = split_command(value);
+    (!parts.is_empty()).then_some(parts)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn kde_terminal(home: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(home.join(".config/kdeglobals")).ok()?;
+    let mut in_general = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_general = line == "[General]";
+            continue;
+        }
+        if in_general && let Some(value) = line.strip_prefix("TerminalApplication=") {
+            let parts = split_command(value.trim());
+            if !parts.is_empty() {
+                return Some(parts);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn gio_terminal() -> Option<Vec<String>> {
+    let output = Command::new("gio")
+        .args(["mime", "x-scheme-handler/terminal"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let id = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if id.is_empty() {
+        return None;
+    }
+    desktop_exec(&id)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn xdg_terminals_list(home: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(home.join(".config/xdg-terminals.list")).ok()?;
+    let id = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))?;
+    desktop_exec(id)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn configured_terminal() -> Option<Vec<String>> {
+    if let Ok(term) = std::env::var("TERMINAL") {
+        let parts = split_command(term.trim());
+        if !parts.is_empty() {
+            return Some(parts);
+        }
+    }
+
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+
+    if let Some(parts) = home.as_deref().and_then(xfce_terminal) {
+        return Some(parts);
+    }
+    if let Some(parts) = home.as_deref().and_then(kde_terminal) {
+        return Some(parts);
+    }
+    if let Some(parts) = gio_terminal() {
+        return Some(parts);
+    }
+    if let Some(parts) = home.as_deref().and_then(xdg_terminals_list) {
+        return Some(parts);
+    }
+    if in_path("xdg-terminal-exec") {
+        return Some(vec!["xdg-terminal-exec".to_string()]);
+    }
+
+    None
+}
+
+#[tauri::command(async)]
+pub fn open_terminal(repository: String) -> Result<(), String> {
+    let p = PathBuf::from(&repository);
+    if !p.is_dir() {
+        return Err(format!("Repository folder not found: {}", repository));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg("-a")
+            .arg("Terminal")
+            .arg(&p)
+            .spawn()
+            .map_err(|e| format!("Could not open Terminal: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "", "cmd"])
+            .current_dir(&p)
+            .spawn()
+            .map_err(|e| format!("Could not open a terminal: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let mut candidates: Vec<Vec<String>> = Vec::new();
+        if let Some(parts) = configured_terminal() {
+            candidates.push(parts);
+        }
+        let known: &[&[&str]] = &[
+            &["x-terminal-emulator"],
+            &["gnome-terminal"],
+            &["konsole"],
+            &["xfce4-terminal"],
+            &["kitty"],
+            &["alacritty"],
+            &["wezterm", "start"],
+            &["foot"],
+            &["tilix"],
+            &["terminator"],
+            &["xterm"],
+        ];
+        for command in known {
+            candidates.push(command.iter().map(|part| part.to_string()).collect());
+        }
+
+        let mut last_error = None;
+        for command in candidates {
+            let Some((program, args)) = command.split_first() else {
+                continue;
+            };
+            match Command::new(program).args(args).current_dir(&p).spawn() {
+                Ok(_) => return Ok(()),
+                Err(e) => last_error = Some(e),
+            }
+        }
+        Err(match last_error {
+            Some(e) => format!("Could not open a terminal: {e}"),
+            None => "No terminal emulator found".to_string(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

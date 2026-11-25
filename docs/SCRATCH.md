@@ -223,6 +223,19 @@ backlog is closed.
 
 ## Session log
 
+### 2026-11-25 — Toolbar "Terminal" button
+
+- Added `open_terminal` (git.rs, registered in lib.rs) and `git.openTerminal`
+  + `RepoSession.openTerminal`; toolbar Terminal button opens the system
+  terminal rooted at the active repo.
+- Linux now honours the desktop's configured default before falling back to
+  a known-emulator list: `$TERMINAL`, XFCE `helpers.rc`, KDE `kdeglobals`,
+  the terminal MIME default via `gio`, `xdg-terminals.list`, then
+  `xdg-terminal-exec` and common emulators. Fixes xfce4-terminal winning over
+  a user-selected kitty.
+- Verified: `npm run check` 0 errors/0 warnings; `cargo test` 19 passed;
+  `cargo clippy --all-targets` clean; `cargo fmt --check` clean.
+
 ### 2026-11-24 — Drop squash; prefill resolved-merge message
 
 - Removed the single-parent squash-merge experiment: it dropped the source

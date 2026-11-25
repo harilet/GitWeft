@@ -49,6 +49,7 @@ pub fn run() {
             git::drop_stash,
             git::get_user_config,
             git::set_user_config,
+            git::open_terminal,
             ai::ai_chat,
             ai::ai_list_models,
         ])

@@ -209,6 +209,11 @@ const toolbarRemote = $derived(
             {/if}
             <button
               class="btn sm"
+              title="Open terminal in repository"
+              onclick={() => app.openTerminal()}>Terminal</button
+            >
+            <button
+              class="btn sm"
               title="Settings (Ctrl+,)"
               onclick={() => (app.settingsOpen = true)}>Settings</button
             >

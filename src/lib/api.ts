@@ -235,4 +235,6 @@ export const git = {
     invoke<UserConfig>("get_user_config", { repository }),
   setUserConfig: (repository: string, name: string, email: string, global: boolean) =>
     invoke<void>("set_user_config", { repository, name, email, global }),
+  openTerminal: (repository: string) =>
+    invoke<void>("open_terminal", { repository }),
 };

@@ -92,8 +92,13 @@ Keep entries short; move shipped items from `docs/SCRATCH.md` into Shipped.
       auto-fetch still covers opening; a divider separates network from
       app functions. There is no toolbar refresh button: sessions poll
       every 30 seconds while the window is visible, refresh immediately
-      when the window is shown again, and `Ctrl/Cmd+R` forces a manual
-      refresh.
+       when the window is shown again, and `Ctrl/Cmd+R` forces a manual
+       refresh.
+- [x] Toolbar Terminal button opens the system default terminal rooted at
+      the active repository (uses `$TERMINAL`, XFCE/KDE settings, the terminal
+      MIME default, or `xdg-terminals.list`; falls back through common Linux
+      emulators, Terminal.app on macOS, cmd on Windows).
+
 - [x] Clone progress is mirrored into the Welcome clone modal (live
       `git-progress` line), the dialog locks and disables inputs while
       cloning, and a failed clone keeps the entered URL/destination.
