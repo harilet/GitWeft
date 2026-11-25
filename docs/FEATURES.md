@@ -123,6 +123,13 @@ Keep entries short; move shipped items from `docs/SCRATCH.md` into Shipped.
       accent setting now reaches DiffView hunk bars and chosen conflict
       sides, not just buttons and focus states; the smallest letterforms
       sit on a uniform 10px floor.
+- [x] Accent carries hierarchy: primary buttons are accent-filled, and the
+      active segment, nav item/count, project tab, selected file/commit row,
+      current branch row/chip/menu item, commit composer and blue badges use
+      accent tints. The dark neutral ramp is accent-tinted too (background
+      3%, surfaces 2%, borders 1% via `color-mix`), so the whole canvas leans
+      toward the chosen accent while staying near-black and keeping contrast
+      above AA.
 - [x] Keyboard support: global `:focus-visible` outline, Space as well as
       Enter on list rows, visible-at-rest text row actions (Stage /
       Unstage / Discard / Resolve), `/` focuses the History filter, branch

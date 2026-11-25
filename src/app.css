@@ -108,13 +108,13 @@
   border-color: var(--border-strong);
 }
 .btn.primary {
-  background: var(--text-color);
-  border-color: var(--text-color);
+  background: var(--primary-color);
+  border-color: var(--primary-color);
   color: var(--background-color);
 }
 .btn.primary:hover {
-  background: var(--primary-color);
-  border-color: var(--primary-color);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
   color: var(--background-color);
 }
 .btn.danger {
@@ -286,7 +286,11 @@ label.field > span {
   background: var(--hover-color);
 }
 .seg button.active {
-  background: var(--text-color);
+  background: var(--primary-color);
+  color: var(--background-color);
+}
+.seg button.active:hover {
+  background: var(--accent-hover);
   color: var(--background-color);
 }
 
@@ -321,8 +325,8 @@ label.field > span {
 }
 .badge.blue {
   color: var(--primary-color);
-  border-color: #2a3352;
-  background: #151a2c;
+  border-color: color-mix(in srgb, var(--primary-color) 32%, transparent);
+  background: color-mix(in srgb, var(--primary-color) 10%, transparent);
 }
 
 /* ---------- file status ---------- */

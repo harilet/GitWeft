@@ -223,6 +223,26 @@ backlog is closed.
 
 ## Session log
 
+### 2026-11-25 — Accent color pass
+
+- Colorize pass following the incumbent dark, square, mono world: accent now
+  carries primary actions (filled `.btn.primary`), active segment, active nav
+  item + count, active project tab, selected file/commit rows, current branch
+  row/chip/menu item, the commit composer label/tint, and `.badge.blue`.
+- Dark neutrals are now gently accent-tinted via `color-mix` (background 3%,
+  surfaces 2%, borders 1% after hand-tuning) in `app.html`, so the canvas
+  shifts toward the active accent while staying near-black and elevation order
+  is preserved. Computed ramp for the default Iris accent: bg `#0c0e15`,
+  surfaces `#11131b`/`#151821`/`#1b1f28`, borders `#22252e`/`#393d49`; body,
+  muted and accent text all clear 4.5:1 (16.6, 7.6 and 6.5:1 on the canvas).
+- All new tints use `color-mix` against `--primary-color`, so the eight accent
+  presets and custom accents propagate. Semantic green/yellow/red/purple are
+  unchanged. No left-edge stripe idiom added.
+- Verified: `npm run check` 0 errors/0 warnings; `npm run build` OK; Impeccable
+  detector returned no findings. The static preview stays blank (Tauri window
+  API throws in a plain browser), so the ramp was confirmed with a standalone
+  token sheet at 1440 and 390 widths.
+
 ### 2026-11-25 — Toolbar "Terminal" button
 
 - Added `open_terminal` (git.rs, registered in lib.rs) and `git.openTerminal`

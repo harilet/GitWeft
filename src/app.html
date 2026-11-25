@@ -11,13 +11,13 @@
         --primary-color: #7b8cff;
         --text-color: #edeef0;
         --muted-color: #9ba3b0;
-        --background-color: #0a0b0f;
-        --surface-color: #111319;
-        --surface-2: #15181f;
-        --surface-3: #1b1f27;
+        --background-color: color-mix(in srgb, var(--primary-color) 3%, #090a0e);
+        --surface-color: color-mix(in srgb, var(--primary-color) 2%, #0f1116);
+        --surface-2: color-mix(in srgb, var(--primary-color) 2%, #13161c);
+        --surface-3: color-mix(in srgb, var(--primary-color) 2%, #191d24);
         --hover-color: rgba(255, 255, 255, 0.06);
-        --border-color: #24272f;
-        --border-strong: #3b3f4a;
+        --border-color: color-mix(in srgb, var(--primary-color) 1%, #21242c);
+        --border-strong: color-mix(in srgb, var(--primary-color) 1%, #383c47);
         --font-mono:
           "SFMono-Regular", "JetBrains Mono", "Roboto Mono", ui-monospace,
           Menlo, Consolas, "Liberation Mono", monospace;

@@ -511,9 +511,10 @@ const toolbarRemote = $derived(
     color: var(--text-color);
   }
   .nav-item.active {
-    color: var(--text-color);
-    background: var(--hover-color);
-    box-shadow: inset 0 0 0 1px var(--border-strong);
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--primary-color) 38%, transparent);
   }
   .nav-label {
     flex: 1;
@@ -533,7 +534,7 @@ const toolbarRemote = $derived(
     white-space: nowrap;
   }
   .nav-item.active .count {
-    color: var(--text-color);
+    color: var(--primary-color);
   }
 
   .rail-foot {

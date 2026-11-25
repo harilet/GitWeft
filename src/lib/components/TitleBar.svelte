@@ -194,9 +194,9 @@
     border-color: var(--border-color);
   }
   .tab.active {
-    background: var(--hover-color);
-    border-color: var(--border-strong);
-    color: var(--text-color);
+    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+    border-color: color-mix(in srgb, var(--primary-color) 45%, transparent);
+    color: var(--primary-color);
   }
   .dot {
     width: 6px;

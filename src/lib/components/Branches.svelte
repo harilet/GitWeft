@@ -380,7 +380,7 @@
     background: var(--hover-color);
   }
   .row.current {
-    background: var(--surface-2);
+    background: color-mix(in srgb, var(--primary-color) 8%, transparent);
   }
   .mark {
     color: var(--muted-color);
@@ -438,7 +438,8 @@
     gap: 10px;
     padding: 14px;
     margin-top: 8px;
-    border-top: 1px solid var(--border-color);
+    border-top: 1px solid color-mix(in srgb, var(--primary-color) 30%, transparent);
+    background: color-mix(in srgb, var(--primary-color) 5%, transparent);
     font-size: 11px;
   }
   .check {

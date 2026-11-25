@@ -343,8 +343,9 @@
     background: var(--hover-color);
   }
   .file.selected {
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--border-strong);
+    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-2));
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--primary-color) 42%, transparent);
   }
   .path {
     flex: 1;
@@ -372,13 +373,14 @@
     flex-direction: column;
     gap: 10px;
     padding: 12px 14px;
-    background: var(--surface-color);
-    border-top: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--primary-color) 5%, var(--surface-color));
+    border-top: 1px solid color-mix(in srgb, var(--primary-color) 30%, transparent);
     border-bottom: 1px solid var(--border-color);
     flex: 0 0 auto;
   }
   .commit-label {
     display: block;
+    color: var(--primary-color);
   }
   .commit-head {
     display: flex;

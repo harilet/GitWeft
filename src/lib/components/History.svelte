@@ -209,8 +209,9 @@
     background: var(--hover-color);
   }
   .commit.selected {
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--border-strong);
+    background: color-mix(in srgb, var(--primary-color) 10%, var(--surface-2));
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--primary-color) 42%, transparent);
   }
   .oid {
     flex: 0 0 auto;

@@ -165,7 +165,7 @@
   .chip:hover,
   .chip.open {
     border-color: var(--primary-color);
-    background: var(--hover-color);
+    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
   }
   .dot {
     width: 6px;
@@ -257,7 +257,8 @@
     background: var(--hover-color);
   }
   .item.current {
-    background: var(--surface-2);
+    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+    color: var(--primary-color);
   }
   .check {
     width: 10px;
