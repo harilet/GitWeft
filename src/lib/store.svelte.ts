@@ -434,6 +434,10 @@ export class RepoSession {
     return this.runVoid(() => git.openTerminal(this.path));
   }
 
+  async openFileManager() {
+    return this.runVoid(() => git.openFileManager(this.path));
+  }
+
   async saveUserConfig(name: string, email: string, global: boolean) {
     const ok = await this.runVoid(
       () => git.setUserConfig(this.path, name, email, global),
@@ -1072,6 +1076,9 @@ class AppStore {
   }
   openTerminal() {
     return this.active?.openTerminal();
+  }
+  openFileManager() {
+    return this.active?.openFileManager();
   }
   loadWorkingDiff(path: string, staged: boolean) {
     return this.active?.loadWorkingDiff(path, staged);

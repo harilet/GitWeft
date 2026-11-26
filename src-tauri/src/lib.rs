@@ -50,6 +50,7 @@ pub fn run() {
             git::get_user_config,
             git::set_user_config,
             git::open_terminal,
+            git::open_file_manager,
             ai::ai_chat,
             ai::ai_list_models,
         ])

@@ -1919,6 +1919,60 @@ pub fn open_terminal(repository: String) -> Result<(), String> {
     }
 }
 
+#[tauri::command(async)]
+pub fn open_file_manager(repository: String) -> Result<(), String> {
+    let p = PathBuf::from(&repository);
+    if !p.is_dir() {
+        return Err(format!("Repository folder not found: {}", repository));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&p)
+            .spawn()
+            .map_err(|e| format!("Could not open Finder: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(&p)
+            .spawn()
+            .map_err(|e| format!("Could not open File Explorer: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let known: &[&[&str]] = &[
+            &["xdg-open"],
+            &["gio", "open"],
+            &["nautilus"],
+            &["dolphin"],
+            &["thunar"],
+            &["nemo"],
+            &["pcmanfm"],
+        ];
+
+        let mut last_error = None;
+        for command in known {
+            let Some((program, args)) = command.split_first() else {
+                continue;
+            };
+            match Command::new(program).args(args).arg(&p).spawn() {
+                Ok(_) => return Ok(()),
+                Err(e) => last_error = Some(e),
+            }
+        }
+        Err(match last_error {
+            Some(e) => format!("Could not open a file manager: {e}"),
+            None => "No file manager found".to_string(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

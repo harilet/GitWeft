@@ -94,10 +94,13 @@ Keep entries short; move shipped items from `docs/SCRATCH.md` into Shipped.
       every 30 seconds while the window is visible, refresh immediately
        when the window is shown again, and `Ctrl/Cmd+R` forces a manual
        refresh.
-- [x] Toolbar Terminal button opens the system default terminal rooted at
-      the active repository (uses `$TERMINAL`, XFCE/KDE settings, the terminal
-      MIME default, or `xdg-terminals.list`; falls back through common Linux
-      emulators, Terminal.app on macOS, cmd on Windows).
+- [x] Toolbar "Open" menu opens the active repository in the system
+      terminal or the default file manager. Terminal detection uses
+      `$TERMINAL`, XFCE/KDE settings, the terminal MIME default, or
+      `xdg-terminals.list`; falls back through common Linux emulators,
+      Terminal.app on macOS, cmd on Windows. The file manager uses
+      `xdg-open`/`gio open` and common Linux managers, Finder on macOS,
+      Explorer on Windows.
 
 - [x] Clone progress is mirrored into the Welcome clone modal (live
       `git-progress` line), the dialog locks and disables inputs while

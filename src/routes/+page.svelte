@@ -28,6 +28,7 @@ const toolbarRemote = $derived(
   const cannotPush = $derived(!app.repo || app.repo.detached || app.repo.unborn);
 
   let fetchOpen = $state(false);
+  let openMenu = $state(false);
 
   function doFetch(remote: string | null) {
     fetchOpen = false;
@@ -85,8 +86,9 @@ const toolbarRemote = $derived(
   ];
 
   function onkey(e: KeyboardEvent) {
-    if (e.key === "Escape" && fetchOpen) {
+    if (e.key === "Escape" && (fetchOpen || openMenu)) {
       fetchOpen = false;
+      openMenu = false;
       return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key === ",") {
@@ -207,11 +209,44 @@ const toolbarRemote = $derived(
                 onclick={() => app.openAi("chat")}>AI</button
               >
             {/if}
-            <button
-              class="btn sm"
-              title="Open terminal in repository"
-              onclick={() => app.openTerminal()}>Terminal</button
-            >
+            <div class="open-menu">
+              <button
+                class="btn sm"
+                aria-haspopup="menu"
+                aria-expanded={openMenu}
+                title="Open repository in…"
+                onclick={() => (openMenu = !openMenu)}>Open ▾</button
+              >
+              {#if openMenu}
+                <div
+                  class="backdrop"
+                  role="presentation"
+                  onclick={() => (openMenu = false)}
+                ></div>
+                <div
+                  class="network-menu open-popup"
+                  role="menu"
+                  aria-label="Open repository in"
+                >
+                  <button
+                    class="menu-item"
+                    role="menuitem"
+                    onclick={() => {
+                      openMenu = false;
+                      app.openTerminal();
+                    }}>Terminal</button
+                  >
+                  <button
+                    class="menu-item"
+                    role="menuitem"
+                    onclick={() => {
+                      openMenu = false;
+                      app.openFileManager();
+                    }}>File Manager</button
+                  >
+                </div>
+              {/if}
+            </div>
             <button
               class="btn sm"
               title="Settings (Ctrl+,)"
@@ -416,6 +451,15 @@ const toolbarRemote = $derived(
     background: var(--surface-color);
     border: 1px solid var(--border-strong);
     box-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
+  }
+  .open-menu {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+  }
+  .open-popup {
+    left: auto;
+    right: 0;
   }
   .menu-item {
     display: block;

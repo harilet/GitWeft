@@ -237,4 +237,6 @@ export const git = {
     invoke<void>("set_user_config", { repository, name, email, global }),
   openTerminal: (repository: string) =>
     invoke<void>("open_terminal", { repository }),
+  openFileManager: (repository: string) =>
+    invoke<void>("open_file_manager", { repository }),
 };

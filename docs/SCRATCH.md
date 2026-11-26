@@ -223,6 +223,18 @@ backlog is closed.
 
 ## Session log
 
+### 2026-11-26 — Toolbar "Open" popup
+
+- Replaced the toolbar Terminal button with an "Open ▾" menu offering
+  Terminal and File Manager for the active repo. Reused the existing fetch
+  menu/backdrop styling with a right-aligned variant so it stays on-screen.
+- Added `open_file_manager` (git.rs, registered in lib.rs), `git.openFileManager`
+  and `RepoSession.openFileManager`; Linux falls back through `xdg-open`,
+  `gio open` and common managers, Finder on macOS, Explorer on Windows.
+- Escape and outside click close the menu.
+- Verified: `npm run check` 0 errors/0 warnings; `cargo test` 19 passed;
+  `cargo clippy --all-targets` clean; `cargo fmt --check` clean.
+
 ### 2026-11-25 — Accent color pass
 
 - Colorize pass following the incumbent dark, square, mono world: accent now
