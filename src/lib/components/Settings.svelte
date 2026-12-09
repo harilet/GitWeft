@@ -11,6 +11,7 @@
     saveAccent,
   } from "../settings";
   import { errorsToText, formatTimestamp } from "../errorlog";
+  import { makeOpenActionId, type OpenAction } from "../openActions";
   import {
     AI_DEFAULTS,
     AI_MODEL_SUGGESTIONS,
@@ -35,6 +36,10 @@
     { action: "Next / previous search match", keys: "Enter / Shift+Enter" },
     { action: "Close dialog", keys: "Esc" },
   ];
+
+  let openActions = $state<OpenAction[]>(
+    app.openActions.map((action) => ({ ...action })),
+  );
 
   let name = $state(app.user?.name ?? "");
   let email = $state(app.user?.email ?? "");
@@ -165,6 +170,31 @@
     showKey = false;
   }
 
+  function addOpenAction() {
+    openActions = [
+      ...openActions,
+      { id: makeOpenActionId(), label: "", command: "" },
+    ];
+  }
+
+  function removeOpenAction(index: number) {
+    openActions = openActions.filter((_, i) => i !== index);
+  }
+
+  function moveOpenAction(index: number, delta: number) {
+    const target = index + delta;
+    if (target < 0 || target >= openActions.length) return;
+    const next = [...openActions];
+    [next[index], next[target]] = [next[target], next[index]];
+    openActions = next;
+  }
+
+  function saveOpenActions() {
+    app.setOpenActions(openActions);
+    openActions = app.openActions.map((action) => ({ ...action }));
+    app.notify("Open menu saved", "success");
+  }
+
   onMount(() => applyAccent(accent));
 
   function choose(value: string) {
@@ -254,6 +284,12 @@
           onclick={() => (app.settingsTab = "identity")}
         >
           Git identity
+        </button>
+        <button
+          class:active={app.settingsTab === "open"}
+          onclick={() => (app.settingsTab = "open")}
+        >
+          Open menu
         </button>
         <button
           class:active={app.settingsTab === "ai"}
@@ -391,6 +427,84 @@
                   : `Writing to ${app.repo?.path ?? ""}/.git/config`}
               </div>
             {/if}
+          </section>
+        {:else if app.settingsTab === "open"}
+          <section class="section">
+            <div class="section-head">
+              <span class="label">Open menu</span>
+              <span class="label">{openActions.length} custom</span>
+            </div>
+            <p class="desc">
+              Add entries to the toolbar Open menu. Each one runs a command with
+              the repository folder as the working directory, so a command like
+              <span class="mono">code .</span> opens the project in VS Code.
+            </p>
+
+            {#if openActions.length === 0}
+              <div class="notice">
+                <span class="label">No custom actions</span>
+                <p class="desc">
+                  The Open menu still has Terminal and File Manager. Add an
+                  action below to add your own entries.
+                </p>
+              </div>
+            {:else}
+              <div class="open-action-list">
+                {#each openActions as action, index (action.id)}
+                  <div class="open-action">
+                    <label class="field">
+                      <span>Label</span>
+                      <input
+                        class="input"
+                        bind:value={action.label}
+                        placeholder="Open in VS Code"
+                      />
+                    </label>
+                    <label class="field">
+                      <span>Command</span>
+                      <input
+                        class="input mono"
+                        bind:value={action.command}
+                        placeholder="code ."
+                        spellcheck="false"
+                      />
+                    </label>
+                    <div class="open-action-tools">
+                      <button
+                        class="btn"
+                        type="button"
+                        aria-label="Move up"
+                        disabled={index === 0}
+                        onclick={() => moveOpenAction(index, -1)}>↑</button
+                      >
+                      <button
+                        class="btn"
+                        type="button"
+                        aria-label="Move down"
+                        disabled={index === openActions.length - 1}
+                        onclick={() => moveOpenAction(index, 1)}>↓</button
+                      >
+                      <button
+                        class="btn danger-text"
+                        type="button"
+                        onclick={() => removeOpenAction(index)}>Remove</button
+                      >
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+
+            <button class="btn" type="button" onclick={addOpenAction}>
+              Add action
+            </button>
+
+            <div class="location">
+              Commands run through the system shell. On Linux and macOS that is
+              <span class="mono">sh -c</span>; on Windows it is
+              <span class="mono">cmd /C</span>. They are stored on this device
+              and never sent anywhere.
+            </div>
           </section>
         {:else if app.settingsTab === "ai"}
           <section class="section">
@@ -654,6 +768,10 @@
         </button>
         <span class="spacer"></span>
         <button class="btn primary" onclick={close}>Close</button>
+      {:else if app.settingsTab === "open"}
+        <span class="spacer"></span>
+        <button class="btn" onclick={close}>Close</button>
+        <button class="btn primary" onclick={saveOpenActions}>Save menu</button>
       {:else if app.settingsTab === "ai"}
         <button class="btn" onclick={resetAiDefaults}>Reset fields</button>
         <span class="spacer"></span>
@@ -1002,6 +1120,34 @@
     color: var(--muted-color);
     word-break: break-all;
     line-height: 1.6;
+  }
+
+  .open-action-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .open-action {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+    align-items: end;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    background: var(--background-color);
+  }
+  .open-action .field {
+    margin: 0;
+  }
+  .open-action-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  @media (max-width: 720px) {
+    .open-action {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .ai-scope {

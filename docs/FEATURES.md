@@ -102,6 +102,11 @@ Keep entries short; move shipped items from `docs/SCRATCH.md` into Shipped.
       `xdg-open`/`gio open` and common Linux managers, Finder on macOS,
       Explorer on Windows.
 
+- [x] Custom Open-menu actions: Settings → Open menu adds labelled commands
+      (label + shell command, reorderable/removable) that run in the
+      repository folder through `sh -c`/`cmd /C`, stored on device under
+      `gitweft.openActions`; the toolbar Open menu lists them above Terminal,
+      File Manager and a "Manage actions…" shortcut to the settings tab.
 - [x] Clone progress is mirrored into the Welcome clone modal (live
       `git-progress` line), the dialog locks and disables inputs while
       cloning, and a failed clone keeps the entered URL/destination.

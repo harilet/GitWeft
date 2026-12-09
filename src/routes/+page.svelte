@@ -228,6 +228,20 @@ const toolbarRemote = $derived(
                   role="menu"
                   aria-label="Open repository in"
                 >
+                  {#each app.openActions as action (action.id)}
+                    <button
+                      class="menu-item"
+                      role="menuitem"
+                      title={action.command}
+                      onclick={() => {
+                        openMenu = false;
+                        app.runOpenAction(action.command);
+                      }}>{action.label}</button
+                    >
+                  {/each}
+                  {#if app.openActions.length}
+                    <div class="menu-sep" role="separator"></div>
+                  {/if}
                   <button
                     class="menu-item"
                     role="menuitem"
@@ -243,6 +257,16 @@ const toolbarRemote = $derived(
                       openMenu = false;
                       app.openFileManager();
                     }}>File Manager</button
+                  >
+                  <div class="menu-sep" role="separator"></div>
+                  <button
+                    class="menu-item"
+                    role="menuitem"
+                    onclick={() => {
+                      openMenu = false;
+                      app.settingsTab = "open";
+                      app.settingsOpen = true;
+                    }}>Manage actions…</button
                   >
                 </div>
               {/if}
@@ -481,6 +505,12 @@ const toolbarRemote = $derived(
   }
   .menu-item:hover {
     background: var(--hover-color);
+  }
+  .menu-sep {
+    height: 1px;
+    background: var(--border-strong);
+    margin: 3px 0;
+    flex: 0 0 auto;
   }
   .backdrop {
     position: fixed;

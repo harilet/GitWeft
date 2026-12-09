@@ -22,6 +22,11 @@ import {
   type RecentProject,
 } from "./recents";
 import {
+  loadOpenActions,
+  persistOpenActions,
+  type OpenAction,
+} from "./openActions";
+import {
   createError,
   friendlyError,
   loadErrors,
@@ -44,7 +49,13 @@ import {
 } from "./ai";
 
 export type ViewKey = "changes" | "history" | "branches" | "tags" | "stashes";
-export type SettingsTab = "appearance" | "identity" | "ai" | "errors" | "keys";
+export type SettingsTab =
+  | "appearance"
+  | "identity"
+  | "open"
+  | "ai"
+  | "errors"
+  | "keys";
 export type AiMode = "chat" | "commit";
 
 export interface AiEntry {
@@ -436,6 +447,10 @@ export class RepoSession {
 
   async openFileManager() {
     return this.runVoid(() => git.openFileManager(this.path));
+  }
+
+  async runOpenAction(command: string) {
+    return this.runVoid(() => git.runOpenAction(this.path, command));
   }
 
   async saveUserConfig(name: string, email: string, global: boolean) {
@@ -865,6 +880,7 @@ class AppStore {
   sessions = $state<RepoSession[]>([]);
   activeId = $state<string | null>(null);
   recents = $state<RecentProject[]>(sortRecents(loadRecents()));
+  openActions = $state<OpenAction[]>(loadOpenActions());
   aiSettings = $state<AiSettings>(loadAiSettings());
 
   settingsOpen = $state(false);
@@ -1079,6 +1095,9 @@ class AppStore {
   }
   openFileManager() {
     return this.active?.openFileManager();
+  }
+  runOpenAction(command: string) {
+    return this.active?.runOpenAction(command);
   }
   loadWorkingDiff(path: string, staged: boolean) {
     return this.active?.loadWorkingDiff(path, staged);
@@ -1309,6 +1328,10 @@ class AppStore {
   openAiSettings() {
     this.settingsTab = "ai";
     this.settingsOpen = true;
+  }
+
+  setOpenActions(actions: OpenAction[]) {
+    this.openActions = persistOpenActions(actions);
   }
 
   saveAiConfig(scope: "app" | "repo", config: AiConfig) {

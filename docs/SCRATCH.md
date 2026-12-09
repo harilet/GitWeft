@@ -105,7 +105,7 @@ backlog is closed.
   `0.1.4`. Check before packaging.
 - No CI workflow. Validation is manual: `npm run check`, `npm run build`,
   `cargo test`, `cargo clippy --all-targets`, `cargo fmt --check`.
-- No frontend lint/format script and no frontend tests; backend has 18 unit tests.
+- No frontend lint/format script and no frontend tests; backend has 19 unit tests.
 - Fetch/pull/push/clone require system `git` and configured credentials.
 - Root `FEATURES.md` and `README.md` predate this flow; `docs/FEATURES.md` is the
   canonical living scope.
@@ -222,6 +222,28 @@ backlog is closed.
   requested doc flow while giving agents one current source.
 
 ## Session log
+
+### 2026-12-09 — Custom Open-menu actions
+
+- The user asked for "more options" in the toolbar Open menu, as something
+  dynamic they can add to. Chose user-managed custom actions (label +
+  command) over auto-detection or more fixed entries.
+- New `src/lib/openActions.ts`: `OpenAction { id, label, command }`,
+  `makeOpenActionId`, normalization, and `gitweft.openActions` load/persist
+  (invalid/blank rows dropped on save).
+- `src-tauri/src/git.rs`: `run_open_action(repository, command)` validates the
+  folder and spawns the command with that folder as the working directory
+  (`sh -c` on Unix, `cmd /C` on Windows); registered in `lib.rs`;
+  `git.runOpenAction` wrapper in `api.ts`.
+- `store.svelte.ts`: `openActions` state, `setOpenActions`, `RepoSession.
+  runOpenAction` + store proxy; `SettingsTab` gained `"open"`.
+- `Settings.svelte`: new "Open menu" tab with add/edit/reorder/remove rows and
+  a Save menu footer action.
+- `+page.svelte`: Open popup renders custom actions, a separator, Terminal,
+  File Manager, then "Manage actions…" opening the new settings tab.
+- Verified: `npm run check` 0 errors/0 warnings; `npm run build` OK;
+  `cargo test` 19 passed; `cargo clippy --all-targets` clean;
+  `cargo fmt --check` clean.
 
 ### 2026-11-26 — Toolbar "Open" popup
 

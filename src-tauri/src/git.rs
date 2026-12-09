@@ -1973,6 +1973,38 @@ pub fn open_file_manager(repository: String) -> Result<(), String> {
     }
 }
 
+#[tauri::command(async)]
+pub fn run_open_action(repository: String, command: String) -> Result<(), String> {
+    let p = PathBuf::from(&repository);
+    if !p.is_dir() {
+        return Err(format!("Repository folder not found: {}", repository));
+    }
+    let cmd = command.trim();
+    if cmd.is_empty() {
+        return Err("The open action command is empty".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("cmd")
+            .args(["/C", cmd])
+            .current_dir(&p)
+            .spawn()
+            .map_err(|e| format!("Could not run open action: {e}"))?;
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Command::new("sh")
+            .args(["-c", cmd])
+            .current_dir(&p)
+            .spawn()
+            .map_err(|e| format!("Could not run open action: {e}"))?;
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
