@@ -1851,6 +1851,109 @@ fn configured_terminal() -> Option<Vec<String>> {
     None
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
+fn terminal_candidates() -> Vec<Vec<String>> {
+    let mut candidates: Vec<Vec<String>> = Vec::new();
+    if let Some(parts) = configured_terminal() {
+        candidates.push(parts);
+    }
+    let known: &[&[&str]] = &[
+        &["x-terminal-emulator"],
+        &["gnome-terminal"],
+        &["konsole"],
+        &["xfce4-terminal"],
+        &["kitty"],
+        &["alacritty"],
+        &["wezterm", "start"],
+        &["foot"],
+        &["tilix"],
+        &["terminator"],
+        &["xterm"],
+    ];
+    for command in known {
+        candidates.push(command.iter().map(|part| part.to_string()).collect());
+    }
+    candidates
+}
+
+/// Builds a terminal argv that runs `command` and keeps the window open.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn terminal_command_argv(parts: &[String], command: &str) -> Vec<String> {
+    let program = parts
+        .first()
+        .map(|part| part.rsplit('/').next().unwrap_or(part))
+        .unwrap_or_default();
+    let script = format!(
+        "{command}\nstatus=$?\nprintf '\\n[open action exited with status %s]\\n' \"$status\"\nexec \"${{SHELL:-sh}}\""
+    );
+
+    let mut argv = parts.to_vec();
+    let prefix: &[&str] = match program {
+        "gnome-terminal" | "kgx" | "wezterm" => &["--"],
+        "xfce4-terminal" | "tilix" | "terminator" => &["-x"],
+        "kitty" | "foot" | "xdg-terminal-exec" => &[],
+        _ => &["-e"],
+    };
+    if program == "wezterm" && !argv.iter().any(|arg| arg == "start") {
+        argv.push("start".to_string());
+    }
+    argv.extend(prefix.iter().map(|part| part.to_string()));
+    argv.push("sh".to_string());
+    argv.push("-c".to_string());
+    argv.push(script);
+    argv
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn spawn_in_terminal(dir: &Path, command: &str) -> Result<(), String> {
+    let mut last_error = None;
+    for parts in terminal_candidates() {
+        if parts.is_empty() {
+            continue;
+        }
+        let argv = terminal_command_argv(&parts, command);
+        let Some((program, args)) = argv.split_first() else {
+            continue;
+        };
+        match Command::new(program).args(args).current_dir(dir).spawn() {
+            Ok(_) => return Ok(()),
+            Err(e) => last_error = Some(e),
+        }
+    }
+    Err(match last_error {
+        Some(e) => format!("Could not open a terminal: {e}"),
+        None => "No terminal emulator found".to_string(),
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn spawn_in_terminal(dir: &Path, command: &str) -> Result<(), String> {
+    let dir = dir.to_string_lossy();
+    let script = format!(
+        "cd '{}' && {command}; exec \"${{SHELL:-/bin/zsh}}\"",
+        dir.replace('\'', "'\\''")
+    );
+    let escaped = script.replace('\\', "\\\\").replace('"', "\\\"");
+    Command::new("osascript")
+        .args([
+            "-e",
+            &format!("tell application \"Terminal\" to do script \"{escaped}\""),
+        ])
+        .spawn()
+        .map_err(|e| format!("Could not open Terminal: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_in_terminal(dir: &Path, command: &str) -> Result<(), String> {
+    Command::new("cmd")
+        .args(["/C", "start", "", "cmd", "/K", command])
+        .current_dir(dir)
+        .spawn()
+        .map_err(|e| format!("Could not open a terminal: {e}"))?;
+    Ok(())
+}
+
 #[tauri::command(async)]
 pub fn open_terminal(repository: String) -> Result<(), String> {
     let p = PathBuf::from(&repository);
@@ -1881,29 +1984,8 @@ pub fn open_terminal(repository: String) -> Result<(), String> {
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let mut candidates: Vec<Vec<String>> = Vec::new();
-        if let Some(parts) = configured_terminal() {
-            candidates.push(parts);
-        }
-        let known: &[&[&str]] = &[
-            &["x-terminal-emulator"],
-            &["gnome-terminal"],
-            &["konsole"],
-            &["xfce4-terminal"],
-            &["kitty"],
-            &["alacritty"],
-            &["wezterm", "start"],
-            &["foot"],
-            &["tilix"],
-            &["terminator"],
-            &["xterm"],
-        ];
-        for command in known {
-            candidates.push(command.iter().map(|part| part.to_string()).collect());
-        }
-
         let mut last_error = None;
-        for command in candidates {
+        for command in terminal_candidates() {
             let Some((program, args)) = command.split_first() else {
                 continue;
             };
@@ -1974,7 +2056,11 @@ pub fn open_file_manager(repository: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn run_open_action(repository: String, command: String) -> Result<(), String> {
+pub fn run_open_action(
+    repository: String,
+    command: String,
+    in_terminal: bool,
+) -> Result<(), String> {
     let p = PathBuf::from(&repository);
     if !p.is_dir() {
         return Err(format!("Repository folder not found: {}", repository));
@@ -1982,6 +2068,10 @@ pub fn run_open_action(repository: String, command: String) -> Result<(), String
     let cmd = command.trim();
     if cmd.is_empty() {
         return Err("The open action command is empty".to_string());
+    }
+
+    if in_terminal {
+        return spawn_in_terminal(&p, cmd);
     }
 
     #[cfg(target_os = "windows")]
@@ -2318,5 +2408,29 @@ mod tests {
             std::fs::read_to_string(t.path.join("a.txt")).unwrap(),
             "ours\n"
         );
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn terminal_command_argv_uses_the_emulator_exec_flag() {
+        let xfce = terminal_command_argv(&["xfce4-terminal".to_string()], "code .");
+        assert_eq!(&xfce[..3], ["xfce4-terminal", "-x", "sh"]);
+        assert_eq!(xfce[xfce.len() - 2], "-c");
+        let script = xfce.last().unwrap();
+        assert!(script.starts_with("code .\n"));
+        assert!(script.contains("exec \"${SHELL:-sh}\""));
+
+        let kitty = terminal_command_argv(&["kitty".to_string()], "code .");
+        assert_eq!(&kitty[..3], ["kitty", "sh", "-c"]);
+
+        let wezterm = terminal_command_argv(&["wezterm".to_string()], "code .");
+        assert_eq!(&wezterm[..4], ["wezterm", "start", "--", "sh"]);
+
+        let configured_wezterm =
+            terminal_command_argv(&["wezterm".to_string(), "start".to_string()], "code .");
+        assert_eq!(&configured_wezterm[..3], ["wezterm", "start", "--"]);
+
+        let fallback = terminal_command_argv(&["some-terminal".to_string()], "code .");
+        assert_eq!(&fallback[..2], ["some-terminal", "-e"]);
     }
 }

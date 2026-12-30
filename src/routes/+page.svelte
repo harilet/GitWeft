@@ -232,10 +232,10 @@ const toolbarRemote = $derived(
                     <button
                       class="menu-item"
                       role="menuitem"
-                      title={action.command}
+                      title={action.terminal ? `${action.command} (in terminal)` : action.command}
                       onclick={() => {
                         openMenu = false;
-                        app.runOpenAction(action.command);
+                        app.runOpenAction(action.command, action.terminal);
                       }}>{action.label}</button
                     >
                   {/each}

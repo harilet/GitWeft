@@ -449,8 +449,8 @@ export class RepoSession {
     return this.runVoid(() => git.openFileManager(this.path));
   }
 
-  async runOpenAction(command: string) {
-    return this.runVoid(() => git.runOpenAction(this.path, command));
+  async runOpenAction(command: string, terminal = false) {
+    return this.runVoid(() => git.runOpenAction(this.path, command, terminal));
   }
 
   async saveUserConfig(name: string, email: string, global: boolean) {
@@ -1096,8 +1096,8 @@ class AppStore {
   openFileManager() {
     return this.active?.openFileManager();
   }
-  runOpenAction(command: string) {
-    return this.active?.runOpenAction(command);
+  runOpenAction(command: string, terminal = false) {
+    return this.active?.runOpenAction(command, terminal);
   }
   loadWorkingDiff(path: string, staged: boolean) {
     return this.active?.loadWorkingDiff(path, staged);

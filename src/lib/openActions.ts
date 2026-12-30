@@ -2,6 +2,8 @@ export interface OpenAction {
   id: string;
   label: string;
   command: string;
+  /** Run the command in the system default terminal instead of silently. */
+  terminal: boolean;
 }
 
 const KEY = "gitweft.openActions";
@@ -23,7 +25,7 @@ export function normalizeOpenAction(value: unknown): OpenAction | null {
     typeof raw.id === "string" && raw.id.trim()
       ? raw.id.trim()
       : makeOpenActionId();
-  return { id, label, command };
+  return { id, label, command, terminal: raw.terminal === true };
 }
 
 export function loadOpenActions(): OpenAction[] {

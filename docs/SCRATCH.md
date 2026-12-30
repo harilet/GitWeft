@@ -223,6 +223,28 @@ backlog is closed.
 
 ## Session log
 
+### 2026-12-21 — Per-action "Open in terminal"
+
+- User asked for an "Open in terminal" option on custom Open-menu actions that
+  uses the system default terminal.
+- `OpenAction` gained `terminal: boolean`; normalization defaults legacy rows
+  to `false`; `addOpenAction` starts unticked.
+- `run_open_action` gained `in_terminal`; true routes through a new
+  `spawn_in_terminal` that reuses terminal detection (`$TERMINAL`, XFCE/KDE
+  settings, MIME default, `xdg-terminals.list`, common emulators) and passes
+  `sh -c` with the command; the window keeps a shell open after it exits.
+  macOS uses Terminal.app via `osascript`, Windows a `cmd /K` window.
+- Terminal candidate list extracted to `terminal_candidates()`; new
+  `terminal_command_argv()` maps each emulator to its exec flag (`-e`/`-x`/
+  `--`/none), with a fallback to `-e`.
+- Settings → Open menu shows an "Open in terminal" checkbox per action; the
+  toolbar tooltip notes the terminal mode.
+- Verified: `npm run check` 0 errors/0 warnings; `npm run build` OK;
+  `cargo check` clean; `cargo clippy --all-targets` clean; `cargo fmt --check`
+  clean. `cargo test` could not link in this environment (missing GTK/WebKit
+  development headers: `pkg-config gtk+-3.0` not found), so the new
+  `terminal_command_argv` unit test compiled under clippy but did not run.
+
 ### 2026-12-09 — Custom Open-menu actions
 
 - The user asked for "more options" in the toolbar Open menu, as something

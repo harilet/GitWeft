@@ -105,8 +105,11 @@ Keep entries short; move shipped items from `docs/SCRATCH.md` into Shipped.
 - [x] Custom Open-menu actions: Settings → Open menu adds labelled commands
       (label + shell command, reorderable/removable) that run in the
       repository folder through `sh -c`/`cmd /C`, stored on device under
-      `gitweft.openActions`; the toolbar Open menu lists them above Terminal,
-      File Manager and a "Manage actions…" shortcut to the settings tab.
+      `gitweft.openActions`; each action can opt into "Open in terminal" to
+      run in the system default terminal instead, and the terminal window
+      stays open after the command exits. The toolbar Open menu lists them
+      above Terminal, File Manager and a "Manage actions…" shortcut to the
+      settings tab.
 - [x] Clone progress is mirrored into the Welcome clone modal (live
       `git-progress` line), the dialog locks and disables inputs while
       cloning, and a failed clone keeps the entered URL/destination.

@@ -239,6 +239,6 @@ export const git = {
     invoke<void>("open_terminal", { repository }),
   openFileManager: (repository: string) =>
     invoke<void>("open_file_manager", { repository }),
-  runOpenAction: (repository: string, command: string) =>
-    invoke<void>("run_open_action", { repository, command }),
+  runOpenAction: (repository: string, command: string, inTerminal: boolean) =>
+    invoke<void>("run_open_action", { repository, command, inTerminal }),
 };

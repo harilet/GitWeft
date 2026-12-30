@@ -173,7 +173,7 @@
   function addOpenAction() {
     openActions = [
       ...openActions,
-      { id: makeOpenActionId(), label: "", command: "" },
+      { id: makeOpenActionId(), label: "", command: "", terminal: false },
     ];
   }
 
@@ -437,7 +437,9 @@
             <p class="desc">
               Add entries to the toolbar Open menu. Each one runs a command with
               the repository folder as the working directory, so a command like
-              <span class="mono">code .</span> opens the project in VS Code.
+              <span class="mono">code .</span> opens the project in VS Code. Tick
+              <span class="mono">Open in terminal</span> to run the command in your
+              system terminal window instead.
             </p>
 
             {#if openActions.length === 0}
@@ -490,6 +492,10 @@
                         onclick={() => removeOpenAction(index)}>Remove</button
                       >
                     </div>
+                    <label class="row scope open-action-terminal">
+                      <input type="checkbox" bind:checked={action.terminal} />
+                      <span>Open in terminal</span>
+                    </label>
                   </div>
                 {/each}
               </div>
@@ -502,8 +508,10 @@
             <div class="location">
               Commands run through the system shell. On Linux and macOS that is
               <span class="mono">sh -c</span>; on Windows it is
-              <span class="mono">cmd /C</span>. They are stored on this device
-              and never sent anywhere.
+              <span class="mono">cmd /C</span>. Actions marked
+              <span class="mono">Open in terminal</span> launch in the system
+              default terminal. They are stored on this device and never sent
+              anywhere.
             </div>
           </section>
         {:else if app.settingsTab === "ai"}
@@ -1143,6 +1151,10 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  .open-action-terminal {
+    grid-column: 1 / -1;
+    margin: 0;
   }
   @media (max-width: 720px) {
     .open-action {
