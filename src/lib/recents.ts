@@ -1,8 +1,12 @@
+import { DEFAULT_WORKSPACE_ID } from "./workspaces";
+
 export interface RecentProject {
   path: string;
   name: string;
   pinned: boolean;
   lastOpened: number;
+  /** Workspace the project belongs to; projects live in exactly one. */
+  workspaceId: string;
 }
 
 const KEY = "gitweft.recents";
@@ -15,9 +19,21 @@ export function loadRecents(): RecentProject[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (p): p is RecentProject => !!p && typeof p.path === "string",
-    );
+    return parsed
+      .filter(
+        (p): p is Record<string, unknown> =>
+          !!p && typeof p === "object" && typeof p.path === "string",
+      )
+      .map((p) => ({
+        path: p.path as string,
+        name: typeof p.name === "string" ? p.name : (p.path as string),
+        pinned: p.pinned === true,
+        lastOpened: typeof p.lastOpened === "number" ? p.lastOpened : 0,
+        workspaceId:
+          typeof p.workspaceId === "string" && p.workspaceId
+            ? p.workspaceId
+            : DEFAULT_WORKSPACE_ID,
+      }));
   } catch {
     return [];
   }

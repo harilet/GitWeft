@@ -162,6 +162,20 @@ Keep entries short; move shipped items from `docs/SCRATCH.md` into Shipped.
 - [x] Diff files are collapsible: each file header toggles its body
       (chevron, `aria-expanded`), shows green/red +N/−N change counts per
       file, and collapse state resets when another commit is opened.
+- [x] Workspaces: named groups (name + accent-palette color) that scope both
+      the title-bar project tabs and the start-screen recents. A project
+      belongs to exactly one workspace and its open tab moves with it; the
+      title-bar switcher lists workspaces (with project counts), creates one
+      inline and links to management, and hides other workspaces' tabs while
+      keeping their sessions alive and polling. The start screen shows
+      workspace chips plus an "All projects" view, and each recent row can be
+      moved to another workspace. Settings → Workspaces renames, recolors,
+      reorders and deletes workspaces (deleting moves their projects to the
+      first remaining workspace, behind a themed confirm). Assignments and the
+      active workspace persist in `gitweft.workspaces`; projects written
+      before workspaces existed (including legacy `gitman.recents`) land in
+      the default "General" workspace, and the switcher/start screen stay in
+      sync.
 
 ## In progress
 

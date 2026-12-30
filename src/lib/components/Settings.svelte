@@ -13,6 +13,12 @@
   import { errorsToText, formatTimestamp } from "../errorlog";
   import { makeOpenActionId, type OpenAction } from "../openActions";
   import {
+    MAX_WORKSPACES,
+    MAX_WORKSPACE_NAME,
+    WORKSPACE_COLORS,
+    type Workspace,
+  } from "../workspaces";
+  import {
     AI_DEFAULTS,
     AI_MODEL_SUGGESTIONS,
     listAiModels,
@@ -23,6 +29,33 @@
 
   let accent = $state(loadAccent());
   let copied = $state(false);
+
+  let wsDraft = $state("");
+  let paletteFor = $state<string | null>(null);
+
+  function addWorkspace() {
+    const workspace = app.createWorkspace(wsDraft);
+    if (workspace) wsDraft = "";
+  }
+
+  async function removeWorkspace(workspace: Workspace) {
+    const target = app.workspaceList.find((w) => w.id !== workspace.id);
+    const count = app.workspaceCount(workspace.id);
+    const projects =
+      count === 1 ? "1 project and its open tab move" : `${count} projects and their open tabs move`;
+    const ok = await app.confirm({
+      title: `Delete “${workspace.name}”?`,
+      message: count
+        ? `${projects} to ${target?.name ?? "another workspace"}. Nothing on disk changes.`
+        : `Any open tabs in it move to ${target?.name ?? "another workspace"}. Nothing on disk changes.`,
+      confirmLabel: "Delete workspace",
+      danger: true,
+    });
+    if (ok) {
+      app.deleteWorkspace(workspace.id);
+      if (paletteFor === workspace.id) paletteFor = null;
+    }
+  }
 
   const SHORTCUTS: { action: string; keys: string }[] = [
     { action: "Refresh repository", keys: "Ctrl+R" },
@@ -280,6 +313,12 @@
           Appearance
         </button>
         <button
+          class:active={app.settingsTab === "workspaces"}
+          onclick={() => (app.settingsTab = "workspaces")}
+        >
+          Workspaces
+        </button>
+        <button
           class:active={app.settingsTab === "identity"}
           onclick={() => (app.settingsTab = "identity")}
         >
@@ -376,6 +415,114 @@
                 <span></span>
               </div>
             </div>
+          </section>
+        {:else if app.settingsTab === "workspaces"}
+          <section class="section">
+            <div class="section-head">
+              <span class="label">Workspaces</span>
+              <span class="label current-accent"
+                >{app.workspaceList.length} / {MAX_WORKSPACES}</span
+              >
+            </div>
+            <p class="desc">
+              Group projects and their open tabs. The title-bar switcher and the
+              start screen show one workspace at a time; projects in other
+              workspaces stay open in the background.
+            </p>
+
+            <div class="ws-list">
+              {#each app.workspaceList as workspace, index (workspace.id)}
+                <div class="ws-row">
+                  <button
+                    class="ws-color"
+                    class:active={paletteFor === workspace.id}
+                    style:background={workspace.color}
+                    title="Change color"
+                    aria-label={`Change color for ${workspace.name}`}
+                    onclick={() =>
+                      (paletteFor =
+                        paletteFor === workspace.id ? null : workspace.id)}
+                  ></button>
+                  <input
+                    class="input ws-name"
+                    value={workspace.name}
+                    maxlength={MAX_WORKSPACE_NAME}
+                    aria-label={`Name for ${workspace.name}`}
+                    onchange={(e) => {
+                      if (!app.renameWorkspace(workspace.id, e.currentTarget.value))
+                        e.currentTarget.value = workspace.name;
+                    }}
+                  />
+                  <span class="label ws-count"
+                    >{app.workspaceCount(workspace.id)} projects</span
+                  >
+                  <div class="ws-row-actions">
+                    <button
+                      class="btn ghost icon"
+                      disabled={index === 0}
+                      title="Move workspace up"
+                      aria-label={`Move ${workspace.name} up`}
+                      onclick={() => app.moveWorkspace(workspace.id, -1)}
+                      >↑</button
+                    >
+                    <button
+                      class="btn ghost icon"
+                      disabled={index === app.workspaceList.length - 1}
+                      title="Move workspace down"
+                      aria-label={`Move ${workspace.name} down`}
+                      onclick={() => app.moveWorkspace(workspace.id, 1)}
+                      >↓</button
+                    >
+                    <button
+                      class="btn ghost icon danger"
+                      disabled={app.workspaceList.length <= 1}
+                      title="Delete workspace"
+                      aria-label={`Delete ${workspace.name}`}
+                      onclick={() => removeWorkspace(workspace)}
+                      >✕</button
+                    >
+                  </div>
+                </div>
+                {#if paletteFor === workspace.id}
+                  <div class="ws-palette">
+                    {#each WORKSPACE_COLORS as color (color)}
+                      <button
+                        class="ws-color"
+                        class:active={workspace.color === color}
+                        style:background={color}
+                        aria-label={`Use ${color}`}
+                        onclick={() => {
+                          app.setWorkspaceColor(workspace.id, color);
+                          paletteFor = null;
+                        }}
+                      ></button>
+                    {/each}
+                  </div>
+                {/if}
+              {/each}
+            </div>
+
+            <div class="ws-new">
+              <input
+                class="input"
+                bind:value={wsDraft}
+                maxlength={MAX_WORKSPACE_NAME}
+                placeholder="New workspace name"
+                aria-label="New workspace name"
+                onkeydown={(e) => e.key === "Enter" && addWorkspace()}
+              />
+              <button
+                class="btn"
+                disabled={!wsDraft.trim() ||
+                  app.workspaceList.length >= MAX_WORKSPACES}
+                onclick={addWorkspace}>Add workspace</button
+              >
+            </div>
+            <p class="field-hint">
+              Deleting a workspace moves its projects to the first remaining
+              workspace. A project belongs to exactly one workspace; move it
+              from the start screen.
+            </p>
           </section>
         {:else if app.settingsTab === "identity"}
           <section class="section">
@@ -1090,6 +1237,60 @@
     font-size: 11px;
     letter-spacing: 0.04em;
   }
+  .ws-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border-color);
+  }
+  .ws-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .ws-color {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+  }
+  .ws-color.active {
+    outline: 1px solid var(--text-color);
+    outline-offset: 2px;
+  }
+  .ws-name {
+    flex: 1;
+    min-width: 0;
+  }
+  .ws-count {
+    flex: 0 0 auto;
+    text-transform: none;
+    letter-spacing: 0.02em;
+  }
+  .ws-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+  .ws-palette {
+    display: flex;
+    gap: 8px;
+    padding: 9px 0 10px 26px;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .ws-new {
+    display: flex;
+    gap: 8px;
+  }
+  .ws-new .input {
+    flex: 1;
+    min-width: 0;
+  }
+
   .preview-bar {
     height: 3px;
     background: var(--border-color);

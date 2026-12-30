@@ -27,6 +27,17 @@ import {
   type OpenAction,
 } from "./openActions";
 import {
+  DEFAULT_WORKSPACE_ID,
+  MAX_WORKSPACES,
+  WORKSPACE_COLORS,
+  loadWorkspaceState,
+  makeWorkspaceId,
+  normalizeWorkspaceName,
+  persistWorkspaceState,
+  type Workspace,
+  type WorkspaceState,
+} from "./workspaces";
+import {
   createError,
   friendlyError,
   loadErrors,
@@ -51,6 +62,7 @@ import {
 export type ViewKey = "changes" | "history" | "branches" | "tags" | "stashes";
 export type SettingsTab =
   | "appearance"
+  | "workspaces"
   | "identity"
   | "open"
   | "ai"
@@ -210,6 +222,8 @@ export class RepoSession {
   private app: AppStore;
 
   readonly path: string;
+  /** Workspace this session belongs to; projects live in exactly one. */
+  workspaceId = $state(DEFAULT_WORKSPACE_ID);
   repo = $state<RepoInfo | null>(null);
   status = $state<FileStatus[]>([]);
   log = $state<CommitInfo[]>([]);
@@ -246,10 +260,15 @@ export class RepoSession {
   private autoRefreshing = false;
   private autoRefreshFailed = false;
 
-  constructor(app: AppStore, info: RepoInfo) {
+  constructor(
+    app: AppStore,
+    info: RepoInfo,
+    workspaceId = DEFAULT_WORKSPACE_ID,
+  ) {
     this.app = app;
     this.id = `s${++sessionCounter}`;
     this.path = info.path;
+    this.workspaceId = workspaceId;
     this.repo = info;
   }
 
@@ -880,6 +899,7 @@ class AppStore {
   sessions = $state<RepoSession[]>([]);
   activeId = $state<string | null>(null);
   recents = $state<RecentProject[]>(sortRecents(loadRecents()));
+  workspaces = $state<WorkspaceState>(loadWorkspaceState());
   openActions = $state<OpenAction[]>(loadOpenActions());
   aiSettings = $state<AiSettings>(loadAiSettings());
 
@@ -953,10 +973,154 @@ class AppStore {
         for (const session of this.sessions) void session.autoRefresh();
       });
     }
+
+    this.normalizeRecentsToWorkspaces();
   }
 
   get active(): RepoSession | null {
     return this.sessions.find((s) => s.id === this.activeId) ?? null;
+  }
+
+  // --- Workspaces ---
+
+  get workspaceList(): Workspace[] {
+    return this.workspaces.list;
+  }
+
+  get activeWorkspace(): Workspace {
+    return (
+      this.workspaces.list.find((w) => w.id === this.workspaces.activeId) ??
+      this.workspaces.list[0]
+    );
+  }
+
+  /** Sessions whose project belongs to the active workspace. */
+  get visibleSessions(): RepoSession[] {
+    const id = this.activeWorkspace.id;
+    return this.sessions.filter((s) => s.workspaceId === id);
+  }
+
+  workspaceCount(id: string): number {
+    return this.recents.filter((r) => r.workspaceId === id).length;
+  }
+
+  setActiveWorkspace(id: string) {
+    if (id === this.workspaces.activeId) return;
+    if (!this.workspaces.list.some((w) => w.id === id)) return;
+    this.workspaces = persistWorkspaceState({
+      ...this.workspaces,
+      activeId: id,
+    });
+    this.syncVisibleActive();
+  }
+
+  createWorkspace(name: string): Workspace | null {
+    const clean = normalizeWorkspaceName(name);
+    if (!clean || this.workspaces.list.length >= MAX_WORKSPACES) return null;
+    const workspace: Workspace = {
+      id: makeWorkspaceId(),
+      name: clean,
+      color: WORKSPACE_COLORS[this.workspaces.list.length % WORKSPACE_COLORS.length],
+    };
+    this.workspaces = persistWorkspaceState({
+      activeId: workspace.id,
+      list: [...this.workspaces.list, workspace],
+    });
+    this.syncVisibleActive();
+    return workspace;
+  }
+
+  renameWorkspace(id: string, name: string): boolean {
+    const clean = normalizeWorkspaceName(name);
+    if (!clean) return false;
+    this.workspaces = persistWorkspaceState({
+      ...this.workspaces,
+      list: this.workspaces.list.map((w) =>
+        w.id === id ? { ...w, name: clean } : w,
+      ),
+    });
+    return true;
+  }
+
+  setWorkspaceColor(id: string, color: string) {
+    this.workspaces = persistWorkspaceState({
+      ...this.workspaces,
+      list: this.workspaces.list.map((w) =>
+        w.id === id ? { ...w, color } : w,
+      ),
+    });
+  }
+
+  moveWorkspace(id: string, delta: number) {
+    const list = [...this.workspaces.list];
+    const index = list.findIndex((w) => w.id === id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= list.length) return;
+    const [workspace] = list.splice(index, 1);
+    list.splice(target, 0, workspace);
+    this.workspaces = persistWorkspaceState({ ...this.workspaces, list });
+  }
+
+  deleteWorkspace(id: string) {
+    if (this.workspaces.list.length <= 1) return;
+    const remaining = this.workspaces.list.filter((w) => w.id !== id);
+    if (remaining.length === this.workspaces.list.length) return;
+    const targetId = (
+      remaining.find((w) => w.id === DEFAULT_WORKSPACE_ID) ?? remaining[0]
+    ).id;
+    this.workspaces = persistWorkspaceState({
+      activeId:
+        this.workspaces.activeId === id ? targetId : this.workspaces.activeId,
+      list: remaining,
+    });
+    this.recents = this.recents.map((r) =>
+      r.workspaceId === id ? { ...r, workspaceId: targetId } : r,
+    );
+    persistRecents(this.recents);
+    for (const session of this.sessions) {
+      if (session.workspaceId === id) session.workspaceId = targetId;
+    }
+    this.syncVisibleActive();
+  }
+
+  /** Move a project (and its open tab) to another workspace. */
+  assignProject(path: string, workspaceId: string) {
+    if (!this.workspaces.list.some((w) => w.id === workspaceId)) return;
+    const existing = this.recents.find((r) => r.path === path);
+    if (existing && existing.workspaceId === workspaceId) return;
+    this.recents = this.recents.map((r) =>
+      r.path === path ? { ...r, workspaceId } : r,
+    );
+    persistRecents(this.recents);
+    for (const session of this.sessions) {
+      if (session.path === path) session.workspaceId = workspaceId;
+    }
+    this.syncVisibleActive();
+  }
+
+  private syncVisibleActive() {
+    const visible = this.visibleSessions;
+    if (!visible.some((s) => s.id === this.activeId)) {
+      this.activeId = visible[0]?.id ?? null;
+    }
+  }
+
+  private normalizeRecentsToWorkspaces() {
+    const ids = new Set(this.workspaces.list.map((w) => w.id));
+    const fallback = (
+      this.workspaces.list.find((w) => w.id === DEFAULT_WORKSPACE_ID) ??
+      this.workspaces.list[0]
+    ).id;
+    let changed = false;
+    const next = this.recents.map((r) => {
+      if (ids.has(r.workspaceId)) return r;
+      changed = true;
+      return { ...r, workspaceId: fallback };
+    });
+    if (changed) {
+      this.recents = next;
+      persistRecents(next);
+    }
   }
 
   get busy(): boolean {
@@ -1228,21 +1392,35 @@ class AppStore {
   }
 
   private async addSession(info: RepoInfo) {
+    // A project keeps the workspace it was assigned to; opening it from the
+    // "All projects" view therefore switches to that workspace so the tab is
+    // visible. New projects land in the active workspace.
+    const targetId =
+      this.recents.find((r) => r.path === info.path)?.workspaceId ??
+      this.activeWorkspace.id;
+    if (targetId !== this.workspaces.activeId) {
+      this.workspaces = persistWorkspaceState({
+        ...this.workspaces,
+        activeId: targetId,
+      });
+    }
+
     const existing = this.sessions.find((s) => s.path === info.path);
     if (existing) {
+      existing.workspaceId = targetId;
       this.activeId = existing.id;
       await existing.refreshAll();
       void existing.autoFetch();
-      this.touchRecent(info.path, info.name);
+      this.touchRecent(info.path, info.name, targetId);
       this.notify(`Switched to ${info.name}`, "success");
       return;
     }
-    const session = new RepoSession(this, info);
+    const session = new RepoSession(this, info, targetId);
     this.sessions = [...this.sessions, session];
     this.activeId = session.id;
     await session.refreshAll();
     void session.autoFetch();
-    this.touchRecent(info.path, info.name);
+    this.touchRecent(info.path, info.name, targetId);
     this.notify(`Opened ${info.name}`, "success");
   }
 
@@ -1251,7 +1429,8 @@ class AppStore {
     if (idx < 0) return;
     const remaining = this.sessions.filter((s) => s.id !== id);
     if (this.activeId === id) {
-      const next = remaining[Math.min(idx, remaining.length - 1)];
+      const workspaceId = this.workspaces.activeId;
+      const next = remaining.find((s) => s.workspaceId === workspaceId);
       this.activeId = next?.id ?? null;
     }
     this.sessions = remaining;
@@ -1366,13 +1545,14 @@ class AppStore {
     }
   }
 
-  private touchRecent(path: string, name: string) {
+  private touchRecent(path: string, name: string, workspaceId: string) {
     const existing = this.recents.find((r) => r.path === path);
     const entry: RecentProject = {
       path,
       name,
       pinned: existing?.pinned ?? false,
       lastOpened: Date.now(),
+      workspaceId,
     };
     const next = this.recents.filter((r) => r.path !== path);
     next.push(entry);

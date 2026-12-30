@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { app } from "../store.svelte";
+  import WorkspaceSwitcher from "./WorkspaceSwitcher.svelte";
 
   const win = getCurrentWindow();
   let maximized = $state(false);
@@ -40,8 +41,10 @@
     <span class="brand-name">GIT<span class="accent">·</span>WEFT</span>
   </div>
 
+  <WorkspaceSwitcher />
+
   <div data-tauri-drag-region class="tabs">
-    {#each app.sessions as s (s.id)}
+    {#each app.visibleSessions as s (s.id)}
       <div
         class="tab"
         class:active={s.id === app.activeId}

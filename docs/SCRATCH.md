@@ -4,18 +4,22 @@ Append dated entries, keep the top current, prune what is obvious from code.
 
 ## Current focus
 
-The final critique round landed everything that had been parked: visible
-row actions (text chips, Space/Enter activation, global `:focus-visible`),
-the keyboard system (`/` filter focus, Ctrl+1–5 views, Ctrl+Shift+S stage
-all, branch-switcher Escape + arrow/Enter with listbox ARIA, and a
-Settings → Shortcuts sheet), the left-edge stripe idiom replaced by
-background/inset-ring treatments everywhere, stash Pop confirmation, clone
-URL shape validation, and sticky error toasts with a dismiss button. The
-keyboard-deferral decision is now superseded — the whole 25/40 critique
-backlog is closed.
+Workspaces shipped: named groups (name + accent-palette color) that scope the
+title-bar project tabs and the start-screen recents, with a title-bar switcher,
+start-screen chips + "All projects" + per-row move, and Settings →
+Workspaces management (rename, recolor, reorder, delete). Workspaces keep
+their open sessions alive in the background, so switching swaps tabs without
+losing per-session state. Assignments and the active workspace persist; legacy
+recents land in the default "General" workspace.
 
 ## Next up
 
+- Smoke-test workspaces: create Work/Side in the switcher and in Settings,
+  open a repo into each, confirm tabs and recents filter per workspace and
+  that switching preserves each workspace's tab and view; move a project from
+  the start screen and confirm its open tab moves too; delete a workspace and
+  confirm its projects/tabs land in the remaining one; restart and confirm
+  assignments + active workspace persist.
 - Smoke-test everything on the conflict fixture
   (`/home/cyber/Documents/test/git conflicts`): themed confirms with the
   new safe-default focus, resolver collapse/progress, draft restore, merge
@@ -112,6 +116,18 @@ backlog is closed.
 
 ## Decisions
 
+- 2026-12-30 — Workspaces are named groups that own projects (each project
+  in exactly one) and scope the visible project tabs; other workspaces keep
+  their sessions open and polling so switching is instant and per-session
+  state (draft commit message, AI chat, resolver drafts) survives. Why: the
+  user wanted work and side projects apart, not separate app instances or a
+  second data store; hiding tabs gives the separation while keeping the
+  stateless-path backend and multi-session model untouched. Assignment lives
+  in `gitweft.recents` entries (`workspaceId`) and the workspace list/active
+  pointer in `gitweft.workspaces`; the switcher, start screen and Settings
+  all read the same store so they cannot drift. Deleting a workspace is a
+  grouping change only: its projects and open tabs move to the first
+  remaining workspace, and no files on disk are touched.
 - 2026-11-17 — Conflict line picks keep the pick state as the source of
   truth: every row toggle recomposes the block's custom result text from
   all picks, so a manual edit in the block Result textarea is replaced by
@@ -222,6 +238,23 @@ backlog is closed.
   requested doc flow while giving agents one current source.
 
 ## Session log
+
+### 2026-12-30 — Workspaces
+
+- Added `src/lib/workspaces.ts` (workspace list + active pointer,
+  validation, defaults, persistence under `gitweft.workspaces`) and gave
+  `RecentProject` a required `workspaceId` (legacy entries and the old
+  `gitman.recents` key map to the default workspace).
+- `AppStore` now owns `workspaces`, `activeWorkspace`, `visibleSessions`,
+  project assignment and create/rename/recolor/reorder/delete actions;
+  sessions carry their workspace and the active session is kept inside the
+  active workspace; opening a project assigned to another workspace (e.g.
+  from "All projects") switches to that workspace.
+- UI: new `WorkspaceSwitcher.svelte` in the title bar (dropdown with counts,
+  inline create, link to management), start screen workspace chips +
+  "All projects" + per-row "Move to workspace" modal, and Settings →
+  Workspaces (rename, palette recolor, reorder, delete with themed confirm).
+- Verified: `npm run check` 0 errors/0 warnings; `npm run build` OK.
 
 ### 2026-12-30 — Toast stays on screen with long messages
 
