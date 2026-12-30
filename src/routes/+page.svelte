@@ -676,6 +676,7 @@ const toolbarRemote = $derived(
     align-items: flex-start;
     gap: 12px;
     max-width: 420px;
+    max-height: calc(100vh - 32px);
     padding: 11px 14px;
     background: var(--surface-2);
     border: 1px solid var(--border-strong);
@@ -683,10 +684,14 @@ const toolbarRemote = $derived(
     font-size: 12px;
     z-index: 200;
     white-space: pre-wrap;
+    overflow: hidden;
   }
   .toast-text {
     flex: 1;
     min-width: 0;
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
   }
   .toast-action {
     flex: 0 0 auto;

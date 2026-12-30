@@ -223,6 +223,15 @@ backlog is closed.
 
 ## Session log
 
+### 2026-12-30 — Toast stays on screen with long messages
+
+- Bug: error toasts are anchored bottom-right and grow upward, so a long message
+  pushed the "View log" / ✕ buttons above the viewport.
+- Fixed in `+page.svelte`: `.toast` now has `max-height: calc(100vh - 32px)` and
+  `overflow: hidden`; only `.toast-text` scrolls (`max-height`, `overflow-y: auto`,
+  `overflow-wrap: anywhere`), so the actions stay pinned at the top.
+- Verified: `npm run check` 0 errors/0 warnings.
+
 ### 2026-12-21 — Per-action "Open in terminal"
 
 - User asked for an "Open in terminal" option on custom Open-menu actions that
